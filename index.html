@@ -409,7 +409,7 @@
             <strong>1. Cách dùng nhanh</strong>
             <ul>
                 <li><strong>Ôn thi (không giới hạn):</strong> tự làm theo nhịp của bạn. Sau khi chọn, câu hỏi sẽ khóa lại và mở khóa đáp án đúng + chú thích.</li>
-                <li><strong>Thi thử 10s / 8s mỗi câu:</strong> khóa nhảy câu khác cho đến khi trả lời hoặc hết giờ; hết giờ sẽ tính sai và hiện đáp án.</li>
+                <li><strong>Thi thử 10s / 8s mỗi câu:</strong> khóa nhảy tự do qua lưới số câu khi đang đếm giờ; chọn xong hoặc hết giờ sẽ qua câu tiếp theo/trước bình thường.</li>
                 <li><strong>Câu hay sai:</strong> chọn <em>Câu hay sai</em> rồi bấm <em>Bắt đầu đề mới</em> để ôn lại riêng nhóm này.</li>
                 <li><strong>Nạp JSON:</strong> nạp file <code>.json</code> bộ đề khác trực tiếp trên máy.</li>
             </ul>
@@ -442,7 +442,6 @@
     const LB_KEY = "quiz_leaderboard_v1";
     const LETTERS = ["A", "B", "C", "D"];
 
-    // Hash SHA-256 đang có trong bản gốc bạn gửi. Nếu muốn đổi sang PIN khác, thay hash này và nâng v2.
     const PIN_SHA256 = "6178b031acf27f50ad4388e0212ea2ffebaab15abf2a140ac428f83f4711d9b5";
     const PIN_SESSION_KEY = "quiz_nqsh_pin_ok_v2";
 
@@ -521,8 +520,33 @@
         return m === "mock8" ? 8 : (m === "mock10" ? 10 : 0);
     }
 
-    function isExamLocked() {
+    function canStepQuestion() {
+        if (!isMockMode()) return true;
+        if (finishedSaved) return true;
+        return pickedMap[currentIdx] !== undefined;
+    }
+
+    function isDotsLocked() {
         return isMockMode() > 0 && !finishedSaved && Object.keys(pickedMap).length < session.length;
+    }
+
+    function syncModeSourceRules(changedBy) {
+        const modeSel = document.getElementById("modeSelect");
+        const srcSel = document.getElementById("sourceSelect");
+        const allOpt = [...srcSel.options].find(o => o.value === "__ALL_RANDOM__");
+        const mockOpts = [...modeSel.options].filter(o => o.value === "mock8" || o.value === "mock10");
+
+        if (changedBy === "mode" && isMockMode() > 0 && srcSel.value === "__ALL_RANDOM__") {
+            const firstSetOpt = [...srcSel.options].find(o => o.value !== "__ALL_RANDOM__");
+            if (firstSetOpt) srcSel.value = firstSetOpt.value;
+        }
+
+        if (changedBy === "source" && srcSel.value === "__ALL_RANDOM__" && isMockMode() > 0) {
+            modeSel.value = "practice";
+        }
+
+        if (allOpt) allOpt.disabled = isMockMode() > 0;
+        mockOpts.forEach(o => { o.disabled = srcSel.value === "__ALL_RANDOM__"; });
     }
 
     function questionKey(item) {
@@ -575,6 +599,7 @@
             ...sets.map(s => `<option value="${s.replace(/"/g, "&quot;")}">${s}</option>`)
         ].join("");
         if ([...sel.options].some(o => o.value === prevVal)) sel.value = prevVal;
+        syncModeSourceRules("source");
     }
 
     function stopTimer() {
@@ -689,6 +714,7 @@
 
     function startSession() {
         stopTimer();
+        syncModeSourceRules("mode");
         document.getElementById("noticeBox").classList.remove("show");
         const source = document.getElementById("sourceSelect").value;
         const countVal = document.getElementById("countSelect").value;
@@ -708,9 +734,10 @@
     }
 
     function render() {
-        const lockedNav = isExamLocked();
-        document.getElementById("prevBtn").disabled = lockedNav || currentIdx <= 0;
-        document.getElementById("nextBtn").disabled = lockedNav || currentIdx >= session.length - 1;
+        const allowStep = canStepQuestion();
+        const dotsLocked = isDotsLocked();
+        document.getElementById("prevBtn").disabled = !allowStep || currentIdx <= 0;
+        document.getElementById("nextBtn").disabled = !allowStep || currentIdx >= session.length - 1;
 
         if (!session.length) {
             document.getElementById("questionText").textContent = "Không có câu hỏi nào phù hợp bộ lọc.";
@@ -730,7 +757,7 @@
         document.getElementById("scoreText").textContent = `Đúng: ${okCount} | Sai: ${badCount}`;
         document.getElementById("comboText").textContent = `Combo: ${combo} | Điểm: ${score} | Thời gian: ${elapsedSec.toFixed(1)}s`;
         document.getElementById("setBadge").textContent = limit
-            ? `${item.set} • Thi thử ${limit}s/câu (khóa nhảy câu)`
+            ? `${item.set} • Thi thử ${limit}s/câu`
             : `${item.set} • Ôn thi tự do`;
         document.getElementById("questionText").textContent = `${currentIdx + 1}. ${item.q}`;
 
@@ -776,18 +803,18 @@
         }
 
         const dotsBox = document.getElementById("dotsBox");
-        dotsBox.classList.toggle("locked", lockedNav);
+        dotsBox.classList.toggle("locked", dotsLocked);
         dotsBox.innerHTML = "";
         session.forEach((_, i) => {
             const dot = document.createElement("button");
             dot.type = "button";
             dot.className = "dot";
             dot.textContent = String(i + 1);
-            dot.disabled = lockedNav;
+            dot.disabled = dotsLocked;
             if (i === currentIdx) dot.classList.add("current");
             if (pickedMap[i]) dot.classList.add(pickedMap[i].status === "ok" ? "ok" : "bad");
             dot.onclick = () => {
-                if (isExamLocked()) return;
+                if (isDotsLocked()) return;
                 currentIdx = i;
                 render();
                 startQuestionTimer();
@@ -797,13 +824,15 @@
     }
 
     function initQuiz() {
+        document.getElementById("modeSelect").onchange = () => syncModeSourceRules("mode");
+        document.getElementById("sourceSelect").onchange = () => syncModeSourceRules("source");
         document.getElementById("lockBtn").onclick = showGate;
         document.getElementById("startBtn").onclick = startSession;
         document.getElementById("prevBtn").onclick = () => {
-            if (!isExamLocked() && currentIdx > 0) { currentIdx--; render(); startQuestionTimer(); }
+            if (canStepQuestion() && currentIdx > 0) { currentIdx--; render(); startQuestionTimer(); }
         };
         document.getElementById("nextBtn").onclick = () => {
-            if (!isExamLocked() && currentIdx < session.length - 1) { currentIdx++; render(); startQuestionTimer(); }
+            if (canStepQuestion() && currentIdx < session.length - 1) { currentIdx++; render(); startQuestionTimer(); }
         };
         document.getElementById("clearWrongBtn").onclick = () => {
             if (!confirm("Xóa toàn bộ lịch sử câu hay sai trên máy này?")) return;
