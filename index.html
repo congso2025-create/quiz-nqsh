@@ -530,23 +530,33 @@
         return isMockMode() > 0 && !finishedSaved && Object.keys(pickedMap).length < session.length;
     }
 
-    function syncModeSourceRules(changedBy) {
+    // function syncModeSourceRules(changedBy) {
+    //     const modeSel = document.getElementById("modeSelect");
+    //     const srcSel = document.getElementById("sourceSelect");
+    //     const allOpt = [...srcSel.options].find(o => o.value === "__ALL_RANDOM__");
+    //     const mockOpts = [...modeSel.options].filter(o => o.value === "mock8" || o.value === "mock10");
+    //
+    //     if (changedBy === "mode" && isMockMode() > 0 && srcSel.value === "__ALL_RANDOM__") {
+    //         const firstSetOpt = [...srcSel.options].find(o => o.value !== "__ALL_RANDOM__");
+    //         if (firstSetOpt) srcSel.value = firstSetOpt.value;
+    //     }
+    //
+    //     if (changedBy === "source" && srcSel.value === "__ALL_RANDOM__" && isMockMode() > 0) {
+    //         modeSel.value = "practice";
+    //     }
+    //
+    //     if (allOpt) allOpt.disabled = isMockMode() > 0;
+    //     mockOpts.forEach(o => { o.disabled = srcSel.value === "__ALL_RANDOM__"; });
+    // }
+    function syncModeSourceRules() {
         const modeSel = document.getElementById("modeSelect");
         const srcSel = document.getElementById("sourceSelect");
         const allOpt = [...srcSel.options].find(o => o.value === "__ALL_RANDOM__");
         const mockOpts = [...modeSel.options].filter(o => o.value === "mock8" || o.value === "mock10");
 
-        if (changedBy === "mode" && isMockMode() > 0 && srcSel.value === "__ALL_RANDOM__") {
-            const firstSetOpt = [...srcSel.options].find(o => o.value !== "__ALL_RANDOM__");
-            if (firstSetOpt) srcSel.value = firstSetOpt.value;
-        }
-
-        if (changedBy === "source" && srcSel.value === "__ALL_RANDOM__" && isMockMode() > 0) {
-            modeSel.value = "practice";
-        }
-
-        if (allOpt) allOpt.disabled = isMockMode() > 0;
-        mockOpts.forEach(o => { o.disabled = srcSel.value === "__ALL_RANDOM__"; });
+        // Cho phép thi thử trên mọi bộ đề, kể cả "Tất cả đề (ngẫu nhiên)"
+        if (allOpt) allOpt.disabled = false;
+        mockOpts.forEach(o => { o.disabled = false; });
     }
 
     function questionKey(item) {
@@ -712,27 +722,58 @@
         `).join("");
     }
 
+    // function startSession() {
+    //     stopTimer();
+    //     syncModeSourceRules("mode");
+    //     document.getElementById("noticeBox").classList.remove("show");
+    //     const source = document.getElementById("sourceSelect").value;
+    //     const countVal = document.getElementById("countSelect").value;
+    //     let pool = [];
+    //     if (source === "__ALL_RANDOM__") pool = shuffle(bank);
+    //     else if (source === "__HARD_WRONG__") {
+    //         pool = shuffle(bank.filter(x => getWrongCount(x) > 0)).sort((a, b) => getWrongCount(b) - getWrongCount(a));
+    //     } else pool = shuffle(bank.filter(x => x.set === source));
+    //     if (countVal !== "all") pool = pool.slice(0, Number(countVal));
+    //     session = pool.map(item => ({ ...item, shuffledOptions: shuffle(item.options) }));
+    //     pickedMap = {};
+    //     currentIdx = 0;
+    //     score = 0; combo = 0; maxCombo = 0; elapsedSec = 0; finishedSaved = false;
+    //     document.getElementById("summaryBox").classList.remove("show");
+    //     render();
+    //     startQuestionTimer();
+    // }
     function startSession() {
         stopTimer();
-        syncModeSourceRules("mode");
-        document.getElementById("noticeBox").classList.remove("show");
+        syncModeSourceRules();
+        const noticeBox = document.getElementById("noticeBox");
+        noticeBox.classList.remove("show");
+
         const source = document.getElementById("sourceSelect").value;
         const countVal = document.getElementById("countSelect").value;
+        const limit = isMockMode();
+
         let pool = [];
         if (source === "__ALL_RANDOM__") pool = shuffle(bank);
         else if (source === "__HARD_WRONG__") {
-            pool = shuffle(bank.filter(x => getWrongCount(x) > 0)).sort((a, b) => getWrongCount(b) - getWrongCount(a));
+            pool = shuffle(bank.filter(x => getWrongCount(x) > 0))
+                .sort((a, b) => getWrongCount(b) - getWrongCount(a));
         } else pool = shuffle(bank.filter(x => x.set === source));
+
         if (countVal !== "all") pool = pool.slice(0, Number(countVal));
         session = pool.map(item => ({ ...item, shuffledOptions: shuffle(item.options) }));
         pickedMap = {};
         currentIdx = 0;
         score = 0; combo = 0; maxCombo = 0; elapsedSec = 0; finishedSaved = false;
         document.getElementById("summaryBox").classList.remove("show");
+
+        if (limit && source === "__ALL_RANDOM__") {
+            noticeBox.textContent = `Đang thi thử ngẫu nhiên toàn bộ ngân hàng (${session.length} câu, ${limit}s/câu).`;
+            noticeBox.classList.add("show");
+        }
+
         render();
         startQuestionTimer();
     }
-
     function render() {
         const allowStep = canStepQuestion();
         const dotsLocked = isDotsLocked();
